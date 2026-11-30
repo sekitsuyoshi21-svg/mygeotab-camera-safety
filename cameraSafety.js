@@ -11,7 +11,7 @@ geotab.addin = geotab.addin || {};
 geotab.addin.cameraSafety = function () {
   'use strict';
 
-  var VERSION = '0.7.7';
+  var VERSION = '0.7.8';
 
   // 警報の種類。ルール名（日本語・英語）から判定する。上から順に判定。
   // sev: crit=重大 / warn=注意 / info=その他、w: 安全スコアの重み（0はスコアに影響しない）
@@ -112,9 +112,12 @@ geotab.addin.cameraSafety = function () {
   function mercY(lat) { var s = Math.sin(lat * Math.PI / 180); return 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI); }
 
   // ---------- 期間 ----------
+  // 点呼支援レポートから開いたときの期間（{from, to}：ミリ秒）。期間の選択肢「指定の期間」で使う
+  var handRange = null, pendingWho = null, handNote = '';
   function period() {
     var d = parseInt($('cs-days').value, 10), now = Date.now(), from, to = now;
-    if (d === 1) from = jstMidnight(now);
+    if ($('cs-days').value === 'range' && handRange) { from = handRange.from; to = Math.min(handRange.to, now); }
+    else if (d === 1) from = jstMidnight(now);
     else if (d === -1) { to = jstMidnight(now); from = to - DAY; }
     else from = now - d * DAY;
     return { from: new Date(from), to: new Date(to), prevFrom: new Date(from - (to - from)), hourly: to - from <= DAY + 1 };
@@ -539,6 +542,7 @@ geotab.addin.cameraSafety = function () {
     // グループ（階層は字下げで表示）。前回選んだグループを最初に復元
     var gids = {};
     if (savedGroup != null) { c.grp = savedGroup; savedGroup = null; }
+    if (pendingWho) { c.drv = pendingWho.drv; c.dev = pendingWho.dev; pendingWho = null; }   // 点呼支援レポートから渡された車両・ドライバー
     gSel.innerHTML = '<option value="">すべてのグループ</option>' + (data.groups || []).map(function (g) {
       gids[g.id] = 1;
       return '<option value="' + esc(g.id) + '">' + new Array(g.depth + 1).join('　') + esc(g.name) + '（' + g.n + '台）</option>';
@@ -1200,6 +1204,7 @@ geotab.addin.cameraSafety = function () {
     (demo ? loadDemo() : loadLive()).then(function (d) {
       data = d;
       renderFilters(); render(); fitMap(); requestDraw();
+      if (handNote) { showMsg(handNote, true); handNote = ''; }
       var now = new Date();
       $('cs-loaded').textContent = '読み込み ' + now.toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
       if (!demo) {
@@ -1383,7 +1388,7 @@ geotab.addin.cameraSafety = function () {
   // ---------- 操作 ----------
   function bind() {
     $('cs-refresh').onclick = refresh;
-    $('cs-days').onchange = function () { save('days', this.value); refresh(); };
+    $('cs-days').onchange = function () { if (this.value !== 'range') save('days', this.value); refresh(); };
     ['f-driver', 'f-device'].forEach(function (id) { $(id).onchange = function () { markFilters(); filterChanged(); }; });
     // グループを変えたら、ドライバー・車両の選択肢をそのグループのものに作り直す
     $('f-group').onchange = function () { save('group', this.value); renderFilters(); filterChanged(); };
@@ -1523,6 +1528,28 @@ geotab.addin.cameraSafety = function () {
     });
   }
 
+  // ---------- 点呼支援レポートからの引き継ぎ ----------
+  // 点呼支援レポート（同じ github.io のサイト）が、車両・ドライバーと期間をブラウザーに書いてからこの画面を開く。
+  // 読んだらすぐ消す（10分より古いものは使わない）。
+  var HANDOFF_KEY = 'j21:handoff:heatmap';
+  function takeHandoff() {
+    var h = null;
+    try { h = JSON.parse(localStorage.getItem(HANDOFF_KEY)); localStorage.removeItem(HANDOFF_KEY); } catch (e) { h = null; }
+    if (!h || !h.from || !h.to || !(Date.now() - (h.ts || 0) < 10 * 60e3)) return;
+    handRange = { from: +h.from, to: +h.to };
+    var md = function (t) { var d = new Date(t + JST); return (d.getUTCMonth() + 1) + '/' + d.getUTCDate(); };
+    var nDays = Math.round((h.to - h.from) / DAY);
+    var label = md(h.from) + '〜' + md(h.to - 1) + '（' + nDays + '日間）';
+    var opt = $('cs-days').querySelector('option[value="range"]');
+    opt.textContent = label; opt.hidden = false;
+    $('cs-days').value = 'range';
+    pendingWho = { drv: h.unit === 'driver' ? h.id : '', dev: h.unit === 'driver' ? '' : h.id };
+    savedGroup = '';   // 渡された車両・ドライバーがグループの条件で消えないよう、グループは「すべて」に
+    view.types = [];   // アラートも「すべて」
+    $('l-tracks').checked = true; $('l-points').checked = true;   // 軌跡と警報の地点を表示
+    handNote = '点呼支援レポートから：' + (h.name || '') + ' の ' + label + ' を表示しています。';
+  }
+
   var bound = false;
   function start(a, isDemo) {
     api = a; demo = isDemo;
@@ -1552,9 +1579,9 @@ geotab.addin.cameraSafety = function () {
 
   return {
     initialize: function (a, st, callback) { state = st; start(a, false).then(function () { callback(); }, function () { callback(); }); },
-    focus: function (a, st) { api = a; if (st) state = st; refresh(); },
+    focus: function (a, st) { api = a; if (st) state = st; takeHandoff(); refresh(); },
     blur: function () { closeDetail(); },
-    _standalone: function () { document.body.style.margin = '0'; start(null, true).then(refresh); }
+    _standalone: function () { document.body.style.margin = '0'; start(null, true).then(function () { takeHandoff(); refresh(); }); }
   };
 };
 
