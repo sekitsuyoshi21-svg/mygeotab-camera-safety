@@ -11,7 +11,7 @@ geotab.addin = geotab.addin || {};
 geotab.addin.cameraSafety = function () {
   'use strict';
 
-  var VERSION = '0.7.8';
+  var VERSION = '0.7.9';
 
   // 警報の種類。ルール名（日本語・英語）から判定する。上から順に判定。
   // sev: crit=重大 / warn=注意 / info=その他、w: 安全スコアの重み（0はスコアに影響しない）
@@ -28,7 +28,8 @@ geotab.addin.cameraSafety = function () {
     { key: 'collision', label: '衝突検知', sev: 'crit', w: 8, re: /collision|crash|accident|衝突|事故|衝撃/i },
     { key: 'phone', label: 'スマホ使用', sev: 'crit', w: 5, re: /phone|cell|携帯|スマホ|通話/i },
     { key: 'lookdown', label: '視線下向き', sev: 'crit', w: 4, re: /look(ing)?\s*down|head\s*down|gaze\s*down|eyes?\s*down|視線.*下|下向き/i },
-    { key: 'distract', label: '脇見', sev: 'crit', w: 4, re: /distract|inattent|脇見|わき見|よそ見/i },
+    // 脇見：v0.7.9 から重みを4→2にし、1日（対象ごと）10回までだけ数える（カメラの反応が多い日に0点近くまで下がりすぎないように）
+    { key: 'distract', label: '脇見', sev: 'crit', w: 2, cap: 10, re: /distract|inattent|脇見|わき見|よそ見/i },
     { key: 'yawn', label: 'あくび', sev: 'warn', w: 2, re: /yawn|あくび/i },
     { key: 'fatigue', label: '居眠り・疲労', sev: 'crit', w: 5, re: /fatigue|drows|居眠り|眠気|疲労/i },
     { key: 'tailgate', label: '車間距離不足', sev: 'warn', w: 3, re: /tailgat|close\s*follow|following\s*distance|車間/i },
@@ -39,7 +40,7 @@ geotab.addin.cameraSafety = function () {
     { key: 'accel', label: '急加速', sev: 'warn', w: 2, re: /harsh\s*accel|hard\s*accel|jackrabbit|急加速|急発進/i },
     { key: 'corner', label: '急ハンドル', sev: 'warn', w: 2, re: /corner|急ハンドル|急旋回|急カーブ/i },
     { key: 'speedsign', label: '速度標識', sev: 'warn', w: 2, re: /speed\s*(limit\s*)?sign|traffic\s*sign|速度標識|標識/i },
-    { key: 'speed', label: '速度超過', sev: 'warn', w: 2, re: /speed|速度超過|スピード/i },
+    { key: 'speed', label: '速度超過', sev: 'warn', w: 2, score: true, re: /speed|速度超過|スピード/i },   // score：「注意」だが安全スコアに入れる（v0.7.9）
     { key: 'smoking', label: '喫煙', sev: 'info', w: 1, re: /smok|喫煙|たばこ|タバコ/i },
     { key: 'drinking', label: '食事と飲み物', sev: 'info', w: 1, re: /drink|eating|飲食|飲み物|食事/i },
     { key: 'button', label: 'ボタン押下', sev: 'info', w: 0, re: /button|manual|ボタン|押下|手動/i }
@@ -527,10 +528,24 @@ geotab.addin.cameraSafety = function () {
   function kmOf(c) {
     return data.trips.reduce(function (a, t) { return a + (inGroup(t.devId, c.grp) && (!c.drv || t.drvId === c.drv) && (!c.dev || t.devId === c.dev) ? t.km : 0); }, 0);
   }
-  // 安全スコアに入れる警報：危険度の高い警報（重大＝脇見・スマホ・居眠り/疲労・衝突警告・衝突検知）だけ。
-  // モービルアイ（ME）の警報、速度超過・急ブレーキなどの「注意」、喫煙・飲食などの「その他」は入れない
-  function scored(e) { return e.type.src !== 'me' && e.type.sev === 'crit'; }
-  function points(list) { return list.reduce(function (a, e) { return a + (scored(e) ? e.type.w : 0); }, 0); }
+  // 安全スコアに入れる警報：危険度の高い警報（重大＝脇見・スマホ・居眠り/疲労・衝突警告・衝突検知）と速度超過。
+  // モービルアイ（ME）の警報、急ブレーキなどのほかの「注意」、喫煙・飲食などの「その他」は入れない。
+  // 点呼支援レポートの安全スコアと同じ計算（片方を変えたら、もう片方も合わせること）
+  function scored(e) { return e.type.src !== 'me' && (e.type.sev === 'crit' || !!e.type.score); }
+  // cap のある種類（脇見）は、日本時間の1日ごとに cap 回までだけ数える
+  function points(list) {
+    var used = {};
+    return list.reduce(function (a, e) {
+      if (!scored(e)) return a;
+      var t = e.type;
+      if (t.cap) {
+        var k = t.key + '|' + jstMidnight(e.t.getTime());
+        used[k] = (used[k] || 0) + 1;
+        if (used[k] > t.cap) return a;
+      }
+      return a + t.w;
+    }, 0);
+  }
   // 安全スコア：100kmあたりの「重み付き警報点数」r から算出。100 × e^(−r/20)
   // （r=1 → 95点、r=5 → 78点、r=10 → 61点、r=20 → 37点。0点にはならず、警報が多い人どうしでも差が見える）
   // 距離が短すぎる場合は50km として扱う

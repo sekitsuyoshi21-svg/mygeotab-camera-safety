@@ -1,0 +1,16 @@
+{
+  "name": "Camera Safety Dashboard",
+  "supportEmail": "",
+  "version": "0.7.9",
+  "items": [
+    {
+      "url": "https://sekitsuyoshi21-svg.github.io/mygeotab-camera-safety/cameraSafety.html",
+      "path": "ActivityLink/",
+      "menuName": {
+        "en": "Heatmap Dashboard",
+        "ja": "ヒートマップダッシュボード"
+      }
+    }
+  ],
+  "isSigned": false
+}
