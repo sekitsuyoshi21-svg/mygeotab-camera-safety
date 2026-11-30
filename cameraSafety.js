@@ -1539,7 +1539,8 @@ geotab.addin.cameraSafety = function () {
     handRange = { from: +h.from, to: +h.to };
     var md = function (t) { var d = new Date(t + JST); return (d.getUTCMonth() + 1) + '/' + d.getUTCDate(); };
     var nDays = Math.round((h.to - h.from) / DAY);
-    var label = md(h.from) + '〜' + md(h.to - 1) + '（' + nDays + '日間）';
+    var wd = '日月火水木金土'[new Date(h.from + JST).getUTCDay()];
+    var label = nDays <= 1 ? md(h.from) + '（' + wd + '）の1日' : md(h.from) + '〜' + md(h.to - 1) + '（' + nDays + '日間）';
     var opt = $('cs-days').querySelector('option[value="range"]');
     opt.textContent = label; opt.hidden = false;
     $('cs-days').value = 'range';
