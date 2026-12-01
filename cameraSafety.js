@@ -11,7 +11,7 @@ geotab.addin = geotab.addin || {};
 geotab.addin.cameraSafety = function () {
   'use strict';
 
-  var VERSION = '0.7.12';
+  var VERSION = '0.7.13';
 
   // 警報の種類。ルール名（日本語・英語）から判定する。上から順に判定。
   // sev: crit=重大 / warn=注意 / info=その他、w: 安全スコアの重み（0はスコアに影響しない）
@@ -28,7 +28,7 @@ geotab.addin.cameraSafety = function () {
     { key: 'collision', label: '衝突検知', sev: 'crit', w: 8, re: /collision|crash|accident|衝突|事故|衝撃/i },
     { key: 'phone', label: 'スマホ使用', sev: 'crit', w: 5, re: /phone|cell|携帯|スマホ|通話/i },
     { key: 'lookdown', label: '視線下向き', sev: 'crit', w: 4, re: /look(ing)?\s*down|head\s*down|gaze\s*down|eyes?\s*down|視線.*下|下向き/i },
-    // 脇見：v0.7.12 から2秒以下は数えず、それより長いものを1回につき減点1（回数の上限なし。
+    // 脇見：v0.7.12 から2秒未満は数えず、2秒以上を1回につき減点1（回数の上限なし。
     //   v0.7.11 は2秒の区切りなし、v0.7.9〜0.7.10 は重み2・1日10回まで）
     { key: 'distract', label: '脇見', sev: 'crit', w: 1, minSec: 2, re: /distract|inattent|脇見|わき見|よそ見/i },
     { key: 'yawn', label: 'あくび', sev: 'warn', w: 2, re: /yawn|あくび/i },
@@ -533,13 +533,13 @@ geotab.addin.cameraSafety = function () {
   // モービルアイ（ME）の警報、急ブレーキなどのほかの「注意」、喫煙・飲食などの「その他」は入れない。
   // 点呼支援レポートの安全スコアと同じ計算（片方を変えたら、もう片方も合わせること）
   function scored(e) { return e.type.src !== 'me' && (e.type.sev === 'crit' || !!e.type.score); }
-  // minSec のある種類（脇見）は、続いた時間が minSec 秒以下なら数えない（ミラー・左右の安全確認などの短い視線を除く）。
+  // minSec のある種類（脇見）は、続いた時間が minSec 秒未満なら数えない（ミラー・左右の安全確認などの短い視線を除く）。
   // 続いた時間が分からない（終わりの時刻がない・0秒）警報は数える
   function tooShort(e) {
     var m = e.type.minSec;
     if (!m || !e.end) return false;
     var s = (e.end.getTime() - e.t.getTime()) / 1000;
-    return isFinite(s) && s > 0 && s < 86400 && s <= m;
+    return isFinite(s) && s > 0 && s < 86400 && s < m;
   }
   // cap のある種類は、日本時間の1日ごとに cap 回までだけ数える（v0.7.11 から使っていない）
   function points(list) {
@@ -547,7 +547,7 @@ geotab.addin.cameraSafety = function () {
     return list.reduce(function (a, e) {
       if (!scored(e)) return a;
       var t = e.type;
-      if (tooShort(e)) return a;   // 2秒以下の脇見は数えない
+      if (tooShort(e)) return a;   // 2秒未満の脇見は数えない
       if (t.cap) {
         var k = t.key + '|' + jstMidnight(e.t.getTime());
         used[k] = (used[k] || 0) + 1;
