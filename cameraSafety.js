@@ -11,7 +11,7 @@ geotab.addin = geotab.addin || {};
 geotab.addin.cameraSafety = function () {
   'use strict';
 
-  var VERSION = '0.7.9';
+  var VERSION = '0.7.10';
 
   // 警報の種類。ルール名（日本語・英語）から判定する。上から順に判定。
   // sev: crit=重大 / warn=注意 / info=その他、w: 安全スコアの重み（0はスコアに影響しない）
@@ -833,16 +833,16 @@ geotab.addin.cameraSafety = function () {
     cv.style.transform = '';
     cv.width = Math.round(v.W * dpr); cv.height = Math.round(v.H * dpr);
     var ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, v.W, v.H);
-    // 走行軌跡：薄い青の線を重ねる（よく通る道ほど濃くなる）
+    // 走行軌跡：濃い青の線を重ねる（よく通る道ほど濃くなる。1回だけ通った道もはっきり見える濃さにする）
     if ($('l-tracks').checked) {
       var trs = mapTracks(), many = trs.reduce(function (a, t) { return a + t.n; }, 0);
-      var a1 = many > 2000 ? 0.06 : many > 500 ? 0.1 : 0.16;
+      var a1 = many > 2000 ? 0.08 : many > 500 ? 0.14 : 0.22;
       ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-      ctx.lineWidth = hm.z >= 14 ? 3.5 : hm.z >= 11 ? 2.5 : 2;
-      ctx.strokeStyle = '#1d4ed8';
-      var minA = hm.z < 11 ? 0.35 : 0.18;   // 縮小しているときは見えやすいよう濃いめに
+      ctx.lineWidth = hm.z >= 14 ? 4 : hm.z >= 11 ? 3 : 2.5;
+      ctx.strokeStyle = '#1e3a8a';
+      var minA = hm.z < 11 ? 0.65 : 0.55;   // 縮小しているときは見えやすいよう濃いめに
       trs.forEach(function (t) {
-        ctx.globalAlpha = Math.min(0.85, Math.max(minA, 1 - Math.pow(1 - a1, t.n)));
+        ctx.globalAlpha = Math.min(0.95, Math.max(minA, 1 - Math.pow(1 - a1, t.n)));
         ctx.beginPath();
         var lx = -1e9, ly = -1e9, started = false;
         for (var i = 0; i < t.x.length; i++) {
