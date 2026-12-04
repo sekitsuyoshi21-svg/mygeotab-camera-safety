@@ -114,7 +114,7 @@ geotab.addin.cameraSafety = function () {
   function mercY(lat) { var s = Math.sin(lat * Math.PI / 180); return 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI); }
 
   // ---------- 期間 ----------
-  // 点呼支援レポートから開いたときの期間（{from, to}：ミリ秒）。期間の選択肢「指定の期間」で使う
+  // ドライバー安全レポートから開いたときの期間（{from, to}：ミリ秒）。期間の選択肢「指定の期間」で使う
   var handRange = null, pendingWho = null, handNote = '';
   function period() {
     var d = parseInt($('cs-days').value, 10), now = Date.now(), from, to = now;
@@ -531,7 +531,7 @@ geotab.addin.cameraSafety = function () {
   }
   // 安全スコアに入れる警報：危険度の高い警報（重大＝脇見・スマホ・居眠り/疲労・衝突警告・衝突検知）と速度超過。
   // モービルアイ（ME）の警報、急ブレーキなどのほかの「注意」、喫煙・飲食などの「その他」は入れない。
-  // 点呼支援レポートの安全スコアと同じ計算（片方を変えたら、もう片方も合わせること）
+  // ドライバー安全レポートの安全スコアと同じ計算（片方を変えたら、もう片方も合わせること）
   function scored(e) { return e.type.src !== 'me' && (e.type.sev === 'crit' || !!e.type.score); }
   // minSec のある種類（脇見）は、続いた時間が minSec 秒未満なら数えない（ミラー・左右の安全確認などの短い視線を除く）。
   // 続いた時間が分からない（終わりの時刻がない・0秒）警報は数える
@@ -567,7 +567,7 @@ geotab.addin.cameraSafety = function () {
     // グループ（階層は字下げで表示）。前回選んだグループを最初に復元
     var gids = {};
     if (savedGroup != null) { c.grp = savedGroup; savedGroup = null; }
-    if (pendingWho) { c.drv = pendingWho.drv; c.dev = pendingWho.dev; pendingWho = null; }   // 点呼支援レポートから渡された車両・ドライバー
+    if (pendingWho) { c.drv = pendingWho.drv; c.dev = pendingWho.dev; pendingWho = null; }   // ドライバー安全レポートから渡された車両・ドライバー
     gSel.innerHTML = '<option value="">すべてのグループ</option>' + (data.groups || []).map(function (g) {
       gids[g.id] = 1;
       return '<option value="' + esc(g.id) + '">' + new Array(g.depth + 1).join('　') + esc(g.name) + '（' + g.n + '台）</option>';
@@ -1553,8 +1553,8 @@ geotab.addin.cameraSafety = function () {
     });
   }
 
-  // ---------- 点呼支援レポートからの引き継ぎ ----------
-  // 点呼支援レポート（同じ github.io のサイト）が、車両・ドライバーと期間をブラウザーに書いてからこの画面を開く。
+  // ---------- ドライバー安全レポートからの引き継ぎ ----------
+  // ドライバー安全レポート（同じ github.io のサイト）が、車両・ドライバーと期間をブラウザーに書いてからこの画面を開く。
   // 読んだらすぐ消す（10分より古いものは使わない）。
   var HANDOFF_KEY = 'j21:handoff:heatmap';
   function takeHandoff() {
@@ -1573,7 +1573,7 @@ geotab.addin.cameraSafety = function () {
     savedGroup = '';   // 渡された車両・ドライバーがグループの条件で消えないよう、グループは「すべて」に
     view.types = [];   // アラートも「すべて」
     $('l-tracks').checked = true; $('l-points').checked = true;   // 軌跡と警報の地点を表示
-    handNote = '点呼支援レポートから：' + (h.name || '') + ' の ' + label + ' を表示しています。';
+    handNote = 'ドライバー安全レポートから：' + (h.name || '') + ' の ' + label + ' を表示しています。';
   }
 
   var bound = false;
