@@ -11,7 +11,7 @@ geotab.addin = geotab.addin || {};
 geotab.addin.cameraSafety = function () {
   'use strict';
 
-  var VERSION = '0.7.15';
+  var VERSION = '0.7.16';
 
   // 警報の種類。ルール名（日本語・英語）から判定する。上から順に判定。
   // sev: crit=重大 / warn=注意 / info=その他、w: 安全スコアの重み（0はスコアに影響しない）
@@ -53,7 +53,8 @@ geotab.addin.cameraSafety = function () {
   // モービルアイ（ME）の警報：ルール名が「ME」で始まる（例：ME車間警報）か、Mobileye・モービルアイを含むもの。
   // カメラ・車両の警報とは別の種類（キーは「me_」＋元のキー、名前に「（ME）」）として数える
   // v0.7.15：Mobileye Shield+（シールドプラス）のルールもモービルアイとして数える（点呼支援レポートと同じ）
-  var ME_RE = /^\s*ME(?![a-z])|mobileye|モービルアイ|shield|シールド/i;
+  //   Shield+ の警報の例：PCW L_REAR BACK / PCW R_REAR BACK / PDZ L_REAR BACK / PDZ R_REAR BACK
+  var ME_RE = /^\s*ME(?![a-z])|mobileye|モービルアイ|shield|シールド|(?:PCW|PDZ)[\s_-]*[LR]_?(?:REAR|FRONT)|[LR]_(?:REAR|FRONT)/i;
   var SRC_LABEL = { cam: 'カメラ・車両の警報', me: 'モービルアイ（ME）の警報' };
   function meType(base) {
     var k = 'me_' + base.key;
