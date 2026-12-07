@@ -11,7 +11,7 @@ geotab.addin = geotab.addin || {};
 geotab.addin.cameraSafety = function () {
   'use strict';
 
-  var VERSION = '0.7.16';
+  var VERSION = '0.7.17';
 
   // 警報の種類。ルール名（日本語・英語）から判定する。上から順に判定。
   // sev: crit=重大 / warn=注意 / info=その他、w: 安全スコアの重み（0はスコアに影響しない）
@@ -671,9 +671,25 @@ geotab.addin.cameraSafety = function () {
     } else { sub.textContent = '前の期間：0件'; sub.className = ''; }
     $('kpi-rate').textContent = km ? (ev.length / km * 100).toFixed(2) + '件' : '-';
     $('kpi-rate-sub').textContent = '警報 ÷ 走行距離';
-    $('kpi-crit').textContent = ev.filter(function (e) { return e.type.sev === 'crit'; }).length + '件';
-    var rows = c.drv ? rankRows('driver').filter(function (r) { return r.id === c.drv; }) : rankRows('driver').filter(function (r) { return r.km > 0 || r.n > 0; });
-    $('kpi-score').textContent = rows.length ? Math.round(rows.reduce(function (a, r) { return a + r.score; }, 0) / rows.length) + '点' : '-';
+    // 重大な警報：安全スコアと同じ範囲で数える（モービルアイ（ME）の警報と、2秒未満の脇見は別に表示。v0.7.17）
+    var crit = ev.filter(function (e) { return e.type.sev === 'crit'; });
+    var critMe = crit.filter(function (e) { return e.type.src === 'me'; }).length;
+    var critShort = crit.filter(function (e) { return e.type.src !== 'me' && tooShort(e); }).length;
+    $('kpi-crit').textContent = (crit.length - critMe - critShort) + '件';
+    var extra = [];
+    if (critMe) extra.push('MEの警報 ' + critMe + '件');
+    if (critShort) extra.push('2秒未満の脇見 ' + critShort + '件');
+    $('kpi-crit-sub').textContent = extra.length ? 'ほかに ' + extra.join('・') + '（スコアに入れない）' : '衝突・スマホ・脇見など';
+    // 安全スコア：車両を選んだ時はその車両のスコア、運転手を選んだ時はその運転手のスコア、どちらもない時は運転手の平均
+    // （v0.7.16 まで、車両を選んでも全員の平均を出していた）
+    var scoreTxt = '-';
+    if (c.dev) scoreTxt = (km > 0 || ev.length) ? scoreOf(points(ev), km) + '点' : '-';
+    else {
+      var rows = c.drv ? rankRows('driver').filter(function (r) { return r.id === c.drv; }) : rankRows('driver').filter(function (r) { return r.km > 0 || r.n > 0; });
+      if (rows.length) scoreTxt = Math.round(rows.reduce(function (a, r) { return a + r.score; }, 0) / rows.length) + '点';
+    }
+    $('kpi-score').textContent = scoreTxt;
+    $('kpi-score-label').textContent = c.dev ? 'この車両の安全スコア' : c.drv ? 'この運転手の安全スコア' : '平均の安全スコア';
     $('kpi-todo').textContent = ev.filter(function (e) { return !(marks[e.id] || {}).ack; }).length + '件';
     $('kpi-km').textContent = Math.round(km).toLocaleString() + 'km';
     var nd = {}; data.trips.forEach(function (t) { if (inGroup(t.devId, c.grp) && (!c.drv || t.drvId === c.drv) && (!c.dev || t.devId === c.dev)) nd[t.devId] = 1; });

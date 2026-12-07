@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ヒートマップダッシュボード</title>
-  <link rel="stylesheet" href="cameraSafety.css?v=0.7.16">
+  <link rel="stylesheet" href="cameraSafety.css?v=0.7.17">
 </head>
 <body>
 <div id="cameraSafety">
@@ -67,8 +67,8 @@
       <section class="cs-kpis">
         <div class="cs-kpi"><span>警報の合計</span><strong id="kpi-total">-</strong><small id="kpi-total-sub"></small></div>
         <div class="cs-kpi"><span>100kmあたり</span><strong id="kpi-rate">-</strong><small id="kpi-rate-sub"></small></div>
-        <div class="cs-kpi crit"><span>重大な警報</span><strong id="kpi-crit">-</strong><small>衝突・スマホ・脇見など</small></div>
-        <div class="cs-kpi score" title="危険度の高い警報（脇見・スマホ・居眠り・衝突など）と速度超過で計算しています（脇見：2秒以上を1回につき減点1）。MEの警報は含みません"><span>平均の安全スコア</span><strong id="kpi-score">-</strong><small>100点満点・危険度の高い警報と速度超過で計算</small></div>
+        <div class="cs-kpi crit"><span>重大な警報</span><strong id="kpi-crit">-</strong><small id="kpi-crit-sub">衝突・スマホ・脇見など</small></div>
+        <div class="cs-kpi score" title="危険度の高い警報（脇見・スマホ・居眠り・衝突など）と速度超過で計算しています（脇見：2秒以上を1回につき減点1）。MEの警報は含みません"><span id="kpi-score-label">平均の安全スコア</span><strong id="kpi-score">-</strong><small>100点満点・危険度の高い警報と速度超過で計算</small></div>
         <div class="cs-kpi todo"><span>未確認</span><strong id="kpi-todo">-</strong><small>確認済みの印がない警報</small></div>
         <div class="cs-kpi dist"><span>走行距離</span><strong id="kpi-km">-</strong><small id="kpi-km-sub"></small></div>
       </section>
@@ -232,6 +232,6 @@
     </div>
   </div>
 </div>
-<script src="cameraSafety.js?v=0.7.16"></script>
+<script src="cameraSafety.js?v=0.7.17"></script>
 </body>
 </html>
