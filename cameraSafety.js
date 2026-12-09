@@ -11,44 +11,57 @@ geotab.addin = geotab.addin || {};
 geotab.addin.cameraSafety = function () {
   'use strict';
 
-  var VERSION = '0.7.17';
+  var VERSION = '0.8.0';
 
   // 警報の種類。ルール名（日本語・英語）から判定する。上から順に判定。
   // sev: crit=重大 / warn=注意 / info=その他、w: 安全スコアの重み（0はスコアに影響しない）
   // v0.7.0：名前と分け方を MyGeotab の「ビデオ → ビデオイベント」の分類に合わせた
   //   （脇見・あくび・食事と飲み物・ボタン押下・カバー取り外し・車内遮断・道路調整推奨・ドライブレコーダー取り外し・視線下向き・速度標識）
+  // v0.8.0：「Geotab安全機能」（safetyChart）の15項目と、名前・色をそろえた（color）。
+  //   地図の点・種類別の件数の棒・一覧の札・吹き出しは種類ごとの色で表示する（重大・注意・その他の区別は日別の推移とスコアで使う）。
+  //   頭部回転・目こすりを独立した種類として追加（「注意」扱いのため安全スコアには入れない）。
+  //   安全機能にない種類（衝突・急ブレーキ・速度超過・カメラの状態など）は、安全機能の15色と重ならない色にしている。
   var TYPES = [
     // カメラ機器の状態（運転の危険ではないため、安全スコアには入れない：w 0）
-    { key: 'cover', label: 'カバー取り外し', sev: 'info', w: 0, re: /cover\s*removed|カバー/i },
-    { key: 'cabin', label: '車内遮断', sev: 'info', w: 0, re: /obstruct|車内.*(遮|ふさ)|遮断/i },
-    { key: 'roadadj', label: '道路調整推奨', sev: 'info', w: 0, re: /road.*adjust|adjustment\s*required|調整推奨|調整が必要/i },
-    { key: 'dismount', label: 'ドライブレコーダー取り外し', sev: 'info', w: 0, re: /dismount|camera\s*removed|取り外し|取外し/i },
-    { key: 'camera', label: 'カメラの状態', sev: 'info', w: 0, re: /camera\s*(blocked|covered|tamper)|遮/i },
-    { key: 'near', label: '衝突警告', sev: 'crit', w: 5, re: /near\s*collision|forward\s*collision|ニア.*衝突|衝突.*(警告|寸前|回避|注意)|前方衝突|追突/i },
-    { key: 'collision', label: '衝突検知', sev: 'crit', w: 8, re: /collision|crash|accident|衝突|事故|衝撃/i },
-    { key: 'phone', label: 'スマホ使用', sev: 'crit', w: 5, re: /phone|cell|携帯|スマホ|通話/i },
-    { key: 'lookdown', label: '視線下向き', sev: 'crit', w: 4, re: /look(ing)?\s*down|head\s*down|gaze\s*down|eyes?\s*down|視線.*下|下向き/i },
+    { key: 'cover', label: 'カバー取り外し', sev: 'info', w: 0, color: '#a8a29e', re: /cover\s*removed|カバー/i },
+    { key: 'cabin', label: '車内遮断', sev: 'info', w: 0, color: '#7f8c9a', re: /obstruct|車内.*(遮|ふさ)|遮断/i },
+    { key: 'roadadj', label: '道路調整推奨', sev: 'info', w: 0, color: '#a8a29e', re: /road.*adjust|adjustment\s*required|調整推奨|調整が必要/i },
+    { key: 'dismount', label: 'ドライブレコーダー取り外し', sev: 'info', w: 0, color: '#5b8c00', re: /dismount|camera\s*removed|取り外し|取外し/i },
+    { key: 'camera', label: 'カメラの状態', sev: 'info', w: 0, color: '#a8a29e', re: /camera\s*(blocked|covered|tamper)|遮/i },
+    { key: 'near', label: '衝突警告', sev: 'crit', w: 5, color: '#9f1239', re: /near\s*collision|forward\s*collision|ニア.*衝突|衝突.*(警告|寸前|回避|注意)|前方衝突|追突/i },
+    { key: 'collision', label: '衝突検知', sev: 'crit', w: 8, color: '#450a0a', re: /collision|crash|accident|衝突|事故|衝撃/i },
+    { key: 'phone', label: 'スマートフォン', sev: 'crit', w: 5, color: '#ec4647', re: /phone|cell|携帯|スマホ|通話/i },
+    { key: 'lookdown', label: '視線下向き', sev: 'crit', w: 4, color: '#6a4ce2', re: /look(ing)?\s*down|head\s*down|gaze\s*down|eyes?\s*down|視線.*下|下向き/i },
+    { key: 'headturn', label: '頭部回転', sev: 'warn', w: 0, color: '#f2a600', re: /head\s*(turn|rotat)|頭部/i },
+    { key: 'eyerub', label: '目こすり', sev: 'warn', w: 0, color: '#b8378a', re: /eye\s*rub|rubbing|目こすり/i },
     // 脇見：v0.7.12 から2秒未満は数えず、2秒以上を1回につき減点1（回数の上限なし。
     //   v0.7.11 は2秒の区切りなし、v0.7.9〜0.7.10 は重み2・1日10回まで）
-    { key: 'distract', label: '脇見', sev: 'crit', w: 1, minSec: 2, re: /distract|inattent|脇見|わき見|よそ見/i },
-    { key: 'yawn', label: 'あくび', sev: 'warn', w: 2, re: /yawn|あくび/i },
-    { key: 'fatigue', label: '居眠り・疲労', sev: 'crit', w: 5, re: /fatigue|drows|居眠り|眠気|疲労/i },
-    { key: 'tailgate', label: '車間距離不足', sev: 'warn', w: 3, re: /tailgat|close\s*follow|following\s*distance|車間/i },
-    { key: 'seatbelt', label: 'シートベルト', sev: 'warn', w: 3, re: /seat\s*belt|シートベルト/i },
-    { key: 'stop', label: '一時停止違反', sev: 'warn', w: 3, re: /rolling\s*stop|stop\s*sign|一時停止/i },
-    { key: 'lane', label: '車線はみ出し', sev: 'warn', w: 2, re: /lane|straddl|車線|はみ出/i },
-    { key: 'brake', label: '急ブレーキ', sev: 'warn', w: 2, re: /harsh\s*brak|hard\s*brak|急ブレーキ|急制動|急減速/i },
-    { key: 'accel', label: '急加速', sev: 'warn', w: 2, re: /harsh\s*accel|hard\s*accel|jackrabbit|急加速|急発進/i },
-    { key: 'corner', label: '急ハンドル', sev: 'warn', w: 2, re: /corner|急ハンドル|急旋回|急カーブ/i },
-    { key: 'speedsign', label: '速度標識', sev: 'warn', w: 2, re: /speed\s*(limit\s*)?sign|traffic\s*sign|速度標識|標識/i },
-    { key: 'speed', label: '速度超過', sev: 'warn', w: 2, score: true, re: /speed|速度超過|スピード/i },   // score：「注意」だが安全スコアに入れる（v0.7.9）
-    { key: 'smoking', label: '喫煙', sev: 'info', w: 1, re: /smok|喫煙|たばこ|タバコ/i },
-    { key: 'drinking', label: '食事と飲み物', sev: 'info', w: 1, re: /drink|eating|飲食|飲み物|食事/i },
-    { key: 'button', label: 'ボタン押下', sev: 'info', w: 0, re: /button|manual|ボタン|押下|手動/i }
+    { key: 'distract', label: '脇見', sev: 'crit', w: 1, minSec: 2, color: '#00b894', re: /distract|inattent|脇見|わき見|よそ見/i },
+    { key: 'yawn', label: 'あくび', sev: 'warn', w: 2, color: '#008a17', re: /yawn|あくび/i },
+    { key: 'fatigue', label: '疲労', sev: 'crit', w: 5, color: '#3fb0d9', re: /fatigue|drows|居眠り|眠気|疲労/i },
+    { key: 'tailgate', label: '車間距離不足', sev: 'warn', w: 3, color: '#257de0', re: /tailgat|close\s*follow|following\s*distance|車間/i },
+    { key: 'seatbelt', label: 'シートベルト', sev: 'warn', w: 3, color: '#0f4a96', re: /seat\s*belt|シートベルト/i },
+    { key: 'stop', label: '一時停止不停止', sev: 'warn', w: 3, color: '#f47230', re: /rolling\s*stop|stop\s*sign|一時停止/i },
+    { key: 'lane', label: '車線はみ出し', sev: 'warn', w: 2, color: '#0e7490', re: /lane|straddl|車線|はみ出/i },
+    { key: 'brake', label: '急ブレーキ', sev: 'warn', w: 2, color: '#334155', re: /harsh\s*brak|hard\s*brak|急ブレーキ|急制動|急減速/i },
+    { key: 'accel', label: '急加速', sev: 'warn', w: 2, color: '#57534e', re: /harsh\s*accel|hard\s*accel|jackrabbit|急加速|急発進/i },
+    { key: 'corner', label: '急ハンドル', sev: 'warn', w: 2, color: '#78716c', re: /corner|急ハンドル|急旋回|急カーブ/i },
+    { key: 'speedsign', label: '速度標識', sev: 'warn', w: 2, color: '#c2410c', re: /speed\s*(limit\s*)?sign|traffic\s*sign|速度標識|標識/i },
+    { key: 'speed', label: '速度超過', sev: 'warn', w: 2, score: true, color: '#1e1b4b', re: /speed|速度超過|スピード/i },   // score：「注意」だが安全スコアに入れる（v0.7.9）
+    { key: 'smoking', label: '喫煙', sev: 'info', w: 1, color: '#8a5a2b', re: /smok|喫煙|たばこ|タバコ/i },
+    { key: 'drinking', label: '食事と飲み物', sev: 'info', w: 1, color: '#ee7fac', re: /drink|eating|飲食|飲み物|食事/i },
+    { key: 'button', label: 'ボタン押下', sev: 'info', w: 0, color: '#cbd5e1', re: /button|manual|ボタン|押下|手動/i }
   ];
   // カメラ機器の状態の種類（v0.7.0 から集計に入れる。安全スコアには入らない）
   var CAMERA_STATUS_KEYS = { cover: 1, cabin: 1, roadadj: 1, dismount: 1, camera: 1 };
-  var OTHER = { key: 'other', label: 'その他', sev: 'info', w: 1 };
+  var OTHER = { key: 'other', label: 'その他', sev: 'info', w: 1, color: '#94a3b8' };
+  // 種類の色（札の文字色は、背景が明るい色なら黒、暗い色なら白）
+  function typeColor(t) { return (t && t.color) || '#94a3b8'; }
+  function textOn(hex) {
+    var h = String(hex).replace('#', ''), r = parseInt(h.substr(0, 2), 16), g = parseInt(h.substr(2, 2), 16), b = parseInt(h.substr(4, 2), 16);
+    return (r * 299 + g * 587 + b * 114) / 1000 > 160 ? '#1f2937' : '#fff';
+  }
+  function tagStyle(t) { var c = typeColor(t); return ' style="background:' + c + ';color:' + textOn(c) + '"'; }
   var TYPE_BY_KEY = {}; TYPES.concat([OTHER]).forEach(function (t) { t.src = 'cam'; TYPE_BY_KEY[t.key] = t; });
   // モービルアイ（ME）の警報：ルール名が「ME」で始まる（例：ME車間警報）か、Mobileye・モービルアイを含むもの。
   // カメラ・車両の警報とは別の種類（キーは「me_」＋元のキー、名前に「（ME）」）として数える
@@ -58,7 +71,7 @@ geotab.addin.cameraSafety = function () {
   var SRC_LABEL = { cam: 'カメラ・車両の警報', me: 'モービルアイ（ME）の警報' };
   function meType(base) {
     var k = 'me_' + base.key;
-    if (!TYPE_BY_KEY[k]) TYPE_BY_KEY[k] = { key: k, label: base.label + '（ME）', sev: base.sev, w: base.w, src: 'me' };
+    if (!TYPE_BY_KEY[k]) TYPE_BY_KEY[k] = { key: k, label: base.label + '（ME）', sev: base.sev, w: base.w, color: base.color, src: 'me' };
     return TYPE_BY_KEY[k];
   }
   TYPES.concat([OTHER]).forEach(meType);   // 前回選んだアラート（me_…）を復元できるよう、先に作っておく
@@ -97,7 +110,7 @@ geotab.addin.cameraSafety = function () {
   // 映像があるか：カメラ（GO Focus Plus）が検知する警報のルールだけが映像を残す。
   // 車両の機器（GOデバイス）の急ブレーキ・急加速・急ハンドル・速度超過・衝突検知や、モービルアイ（ME）の警報は通常映像なし
   // （v0.7.0：カメラの状態・視線下向き・速度標識も、ビデオイベントの画面に出るカメラの警報として「映像の可能性あり」）
-  var VIDEO_RE = /distract|inattent|phone|cell|smok|drink|eating|fatigue|drows|yawn|tailgat|close\s*follow|forward\s*collision|near\s*collision|lane\s*(depart|straddl)|solid\s*lane|rolling\s*stop|no\s*seat\s*belt|defensive|camera\s*button|cover\s*removed|obstruct|adjust|dismount|look(ing)?\s*down|speed\s*(limit\s*)?sign|脇見|わき見|スマホ|携帯|喫煙|飲食|食事|居眠り|あくび|車間|車線|一時停止|カメラ|カバー|遮断|下向き|標識|押下/i;
+  var VIDEO_RE = /distract|inattent|phone|cell|smok|drink|eating|fatigue|drows|yawn|tailgat|close\s*follow|forward\s*collision|near\s*collision|lane\s*(depart|straddl)|solid\s*lane|rolling\s*stop|no\s*seat\s*belt|defensive|camera\s*button|cover\s*removed|obstruct|adjust|dismount|look(ing)?\s*down|head\s*(turn|rotat)|eye\s*rub|speed\s*(limit\s*)?sign|頭部|目こすり|脇見|わき見|スマホ|携帯|喫煙|飲食|食事|居眠り|あくび|車間|車線|一時停止|カメラ|カバー|遮断|下向き|標識|押下/i;
   function ruleHasVideo(rule) {
     if (!rule || KNOWN_RULES[rule.id] || isMeRule(rule)) return false;
     return VIDEO_RE.test(rule.name || '');
@@ -608,7 +621,7 @@ geotab.addin.cameraSafety = function () {
       html += keys.map(function (k) {
         var t = TYPE_BY_KEY[k];
         return '<label><input type="checkbox" data-tk="' + k + '"' + (view.types.indexOf(k) >= 0 ? ' checked' : '') + '>' +
-          '<span class="dot ' + t.sev + '"></span><span class="nm">' + esc(t.label) + '</span><span class="ct">' + typeCnt[k] + '件</span></label>';
+          '<span class="dot ' + t.sev + '" style="background:' + typeColor(t) + '"></span><span class="nm">' + esc(t.label) + '</span><span class="ct">' + typeCnt[k] + '件</span></label>';
       }).join('');
     });
     $('f-type-list').innerHTML = html || '<div class="cs-muted">期間内の警報はありません</div>';
@@ -679,7 +692,7 @@ geotab.addin.cameraSafety = function () {
     var extra = [];
     if (critMe) extra.push('MEの警報 ' + critMe + '件');
     if (critShort) extra.push('2秒未満の脇見 ' + critShort + '件');
-    $('kpi-crit-sub').textContent = extra.length ? 'ほかに ' + extra.join('・') + '（スコアに入れない）' : '衝突・スマホ・脇見など';
+    $('kpi-crit-sub').textContent = extra.length ? 'ほかに ' + extra.join('・') + '（スコアに入れない）' : '衝突・スマートフォン・脇見など';
     // 安全スコア：車両を選んだ時はその車両のスコア、運転手を選んだ時はその運転手のスコア、どちらもない時は運転手の平均
     // （v0.7.16 まで、車両を選んでも全員の平均を出していた）
     var scoreTxt = '-';
@@ -704,7 +717,7 @@ geotab.addin.cameraSafety = function () {
     $('cs-types').innerHTML = keys.map(function (k) {
       var t = TYPE_BY_KEY[k];
       return '<button type="button" class="cs-type' + (cur.indexOf(k) >= 0 ? ' on' : '') + '" data-type="' + k + '" title="クリックで「' + esc(t.label) + '」を選択に追加／解除">' +
-        '<span class="name">' + esc(t.label) + '</span><span><span class="bar ' + t.sev + '" style="width:' + (cnt[k] / max * 100).toFixed(1) + '%"></span></span><b>' + cnt[k] + '</b></button>';
+        '<span class="name">' + esc(t.label) + '</span><span><span class="bar ' + t.sev + '" style="background:' + typeColor(t) + ';width:' + (cnt[k] / max * 100).toFixed(1) + '%"></span></span><b>' + cnt[k] + '</b></button>';
     }).join('') || '<div class="cs-empty">期間内の警報はありません</div>';
   }
 
@@ -768,7 +781,7 @@ geotab.addin.cameraSafety = function () {
       var m = marks[e.id] || {};
       return '<tr data-id="' + esc(e.id) + '" data-idx="' + i + '" class="' + (m.ack ? 'acked' : '') + (hm.focus === e ? ' on' : '') + '">' +
         '<td><input type="checkbox" class="cs-ack" data-ack="' + esc(e.id) + '"' + (m.ack ? ' checked' : '') + ' title="確認済みにする"></td>' +
-        '<td><span class="cs-tag ' + e.type.sev + '" title="' + esc(e.ruleName) + '">' + esc(e.type.label) + '</span>' + (m.memo ? ' <span title="' + esc(m.memo) + '">📝</span>' : '') +
+        '<td><span class="cs-tag ' + e.type.sev + '"' + tagStyle(e.type) + ' title="' + esc(e.ruleName) + '">' + esc(e.type.label) + '</span>' + (m.memo ? ' <span title="' + esc(m.memo) + '">📝</span>' : '') +
         '<small>' + fmtShort(e.t) + (e.pos ? '・' + Math.round(e.pos.spd) + 'km/h' : '') + '</small></td>' +
         '<td>' + esc(nameOf('driver', e.drvId)) + '<small>' + esc(nameOf('device', e.devId)) + '</small></td>' +
         '<td>' + (hasVideo(e)
@@ -922,14 +935,14 @@ geotab.addin.cameraSafety = function () {
     if ($('l-points').checked) {
       hm.screen.forEach(function (s) {
         ctx.beginPath(); ctx.arc(s.x, s.y, 4.5, 0, Math.PI * 2);
-        ctx.fillStyle = SEV_C[s.e.type.sev]; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = '#fff'; ctx.stroke();
+        ctx.fillStyle = typeColor(s.e.type); ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = '#fff'; ctx.stroke();
       });
     }
     // 一覧で選んだ警報の位置
     if (hm.focus && hm.focus.pos) {
       var fx = mercX(hm.focus.pos.lon) * v.ws - v.ox, fy = mercY(hm.focus.pos.lat) * v.ws - v.oy;
       ctx.beginPath(); ctx.arc(fx, fy, 11, 0, Math.PI * 2); ctx.lineWidth = 3; ctx.strokeStyle = '#111827'; ctx.stroke();
-      ctx.beginPath(); ctx.arc(fx, fy, 5, 0, Math.PI * 2); ctx.fillStyle = SEV_C[hm.focus.type.sev]; ctx.fill();
+      ctx.beginPath(); ctx.arc(fx, fy, 5, 0, Math.PI * 2); ctx.fillStyle = typeColor(hm.focus.type); ctx.fill();
     }
   }
   // 警報が多い場所：約300m四方ごとに集計
@@ -982,7 +995,7 @@ geotab.addin.cameraSafety = function () {
     var keys = Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a]; });
     tip.innerHTML = '<div class="addr">' + esc(ad == null ? '住所を取得中…' : ad || '住所不明') + '</div>' +
       '<div>この付近の警報 <span class="n">' + near.length + '件</span>' + (sev.crit ? '（重大 ' + sev.crit + '件）' : '') + '</div>' +
-      '<div class="tys">' + keys.slice(0, 4).map(function (k) { var t = TYPE_BY_KEY[k]; return '<span class="cs-tag ' + t.sev + '">' + esc(t.label) + ' ' + cnt[k] + '</span>'; }).join('') + (keys.length > 4 ? '<span class="sub">ほか</span>' : '') + '</div>' +
+      '<div class="tys">' + keys.slice(0, 4).map(function (k) { var t = TYPE_BY_KEY[k]; return '<span class="cs-tag ' + t.sev + '"' + tagStyle(t) + '>' + esc(t.label) + ' ' + cnt[k] + '</span>'; }).join('') + (keys.length > 4 ? '<span class="sub">ほか</span>' : '') + '</div>' +
       '<div class="sub">' + (near.length > 1 ? fmtShort(new Date(t0)) + ' 〜 ' + fmtShort(new Date(t1)) : fmtShort(new Date(t0))) + '</div>' +
       '<div class="sub">' + lat.toFixed(5) + ', ' + lon.toFixed(5) + '・クリックで映像・詳細</div>';
     tip.hidden = false;
@@ -1107,7 +1120,7 @@ geotab.addin.cameraSafety = function () {
   function renderDetail() {
     var e = detailList[detailIdx]; if (!e) { closeDetail(); return; }
     var m = marks[e.id] || {};
-    $('cs-d-title').innerHTML = '<span class="cs-tag ' + e.type.sev + '">' + esc(e.type.label) + '</span> ' + esc(nameOf('driver', e.drvId)) + ' <span class="cs-muted">' + fmtT(e.t) + '</span>';
+    $('cs-d-title').innerHTML = '<span class="cs-tag ' + e.type.sev + '"' + tagStyle(e.type) + '>' + esc(e.type.label) + '</span> ' + esc(nameOf('driver', e.drvId)) + ' <span class="cs-muted">' + fmtT(e.t) + '</span>';
     $('cs-d-prev').disabled = detailIdx <= 0; $('cs-d-next').disabled = detailIdx >= detailList.length - 1;
     // 映像
     var v = $('cs-d-video');

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ヒートマップダッシュボード</title>
-  <link rel="stylesheet" href="cameraSafety.css?v=0.7.17">
+  <link rel="stylesheet" href="cameraSafety.css?v=0.8.0">
 </head>
 <body>
 <div id="cameraSafety">
@@ -67,8 +67,8 @@
       <section class="cs-kpis">
         <div class="cs-kpi"><span>警報の合計</span><strong id="kpi-total">-</strong><small id="kpi-total-sub"></small></div>
         <div class="cs-kpi"><span>100kmあたり</span><strong id="kpi-rate">-</strong><small id="kpi-rate-sub"></small></div>
-        <div class="cs-kpi crit"><span>重大な警報</span><strong id="kpi-crit">-</strong><small id="kpi-crit-sub">衝突・スマホ・脇見など</small></div>
-        <div class="cs-kpi score" title="危険度の高い警報（脇見・スマホ・居眠り・衝突など）と速度超過で計算しています（脇見：2秒以上を1回につき減点1）。MEの警報は含みません"><span id="kpi-score-label">平均の安全スコア</span><strong id="kpi-score">-</strong><small>100点満点・危険度の高い警報と速度超過で計算</small></div>
+        <div class="cs-kpi crit"><span>重大な警報</span><strong id="kpi-crit">-</strong><small id="kpi-crit-sub">衝突・スマートフォン・脇見など</small></div>
+        <div class="cs-kpi score" title="危険度の高い警報（脇見・スマートフォン・疲労・衝突など）と速度超過で計算しています（脇見：2秒以上を1回につき減点1）。MEの警報は含みません"><span id="kpi-score-label">平均の安全スコア</span><strong id="kpi-score">-</strong><small>100点満点・危険度の高い警報と速度超過で計算</small></div>
         <div class="cs-kpi todo"><span>未確認</span><strong id="kpi-todo">-</strong><small>確認済みの印がない警報</small></div>
         <div class="cs-kpi dist"><span>走行距離</span><strong id="kpi-km">-</strong><small id="kpi-km-sub"></small></div>
       </section>
@@ -95,7 +95,7 @@
           <span class="cs-seg" id="cs-rank-by"><button data-by="driver" class="on">運転手</button><button data-by="device">車両</button></span>
         </div>
         <p class="cs-muted cs-note">点数が低い順。クリックするとその人（車両）で絞り込みます。</p>
-        <p class="cs-score-note">※ スコアは危険度の高い警報（脇見・スマホ・居眠り・衝突など）と速度超過で計算しています（脇見：2秒以上を1回につき減点1。警報の件数には2秒未満の脇見も入ります）。MEの警報は含みません。「警報」の件数はすべての警報です。</p>
+        <p class="cs-score-note">※ スコアは危険度の高い警報（脇見・スマートフォン・疲労・衝突など）と速度超過で計算しています（脇見：2秒以上を1回につき減点1。警報の件数には2秒未満の脇見も入ります）。MEの警報は含みません。「警報」の件数はすべての警報です。</p>
         <div class="cs-table-wrap">
           <table class="cs-table">
             <thead><tr><th>順位</th><th id="cs-rank-name">運転手</th><th>スコア</th><th class="r">警報</th><th class="r">走行</th></tr></thead>
@@ -141,6 +141,7 @@
       <div class="cs-hm-legend">
         <div><i class="trk"></i>走行軌跡（よく通る道ほど濃い）</div>
         <div><span class="cs-hm-grad"></span>警報 少ない → 多い（表示範囲の中で比較）</div>
+        <div>● 警報の地点：種類ごとの色（「種類別の件数」と同じ）</div>
         <div id="hm-count" class="cs-muted"></div>
       </div>
       <div class="cs-hm-attr">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors</div>
@@ -184,7 +185,7 @@
           <button id="set-rule-search" class="cs-btn">検索</button>
           <button id="set-rule-auto" class="cs-btn cs-btn-ghost">自動で選び直す</button>
         </div>
-        <p class="cs-muted">GO Focus Plusの警報（脇見・スマホ使用・車間距離など）と、急ブレーキ・急加速などのルールを選んでください。チェックしたルールの例外イベントを集計します。</p>
+        <p class="cs-muted">GO Focus Plusの警報（脇見・スマートフォン・車間距離など）と、急ブレーキ・急加速などのルールを選んでください。チェックしたルールの例外イベントを集計します。</p>
         <div id="set-rule-list" class="cs-pick-list"></div>
       </fieldset>
       <fieldset>
@@ -206,12 +207,12 @@
       </fieldset>
       <fieldset>
         <legend>メール通知（配送リスト）</legend>
-        <p class="cs-muted">MyGeotabの「ルール → 配布リスト」で作った配送リスト（メールの送り先）を、警報のルールに結び付けます。喫煙・スマホ使用のようにルールの画面に出てこないカメラのルールにも設定できます。</p>
+        <p class="cs-muted">MyGeotabの「ルール → 配布リスト」で作った配送リスト（メールの送り先）を、警報のルールに結び付けます。喫煙・スマートフォンのようにルールの画面に出てこないカメラのルールにも設定できます。</p>
         <button type="button" id="nt-load" class="cs-btn cs-btn-ghost">配送リストを読み込む</button>
         <div id="nt-body" hidden>
           <label class="cs-nt-row">配送リスト <select id="nt-list"></select></label>
           <div id="nt-current" class="cs-muted cs-nt-current"></div>
-          <div class="cs-nt-head">結び付けるルール <span class="cs-muted">（最初は喫煙・スマホ使用を選んでいます）</span></div>
+          <div class="cs-nt-head">結び付けるルール <span class="cs-muted">（最初は喫煙・スマートフォンを選んでいます）</span></div>
           <div id="nt-rules" class="cs-pick-list"></div>
           <div class="cs-row cs-nt-actions">
             <button type="button" id="nt-add" class="cs-btn">選んだルールに結び付ける</button>
@@ -232,6 +233,6 @@
     </div>
   </div>
 </div>
-<script src="cameraSafety.js?v=0.7.17"></script>
+<script src="cameraSafety.js?v=0.8.0"></script>
 </body>
 </html>
