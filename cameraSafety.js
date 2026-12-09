@@ -1584,7 +1584,7 @@ geotab.addin.cameraSafety = function () {
     });
   }
 
-  // ---------- ドライバー安全レポートからの引き継ぎ ----------
+  // ---------- ドライバー安全レポート・Geotab安全機能からの引き継ぎ ----------
   // ドライバー安全レポート（同じ github.io のサイト）が、車両・ドライバーと期間をブラウザーに書いてからこの画面を開く。
   // 読んだらすぐ消す（10分より古いものは使わない）。
   var HANDOFF_KEY = 'j21:handoff:heatmap';
@@ -1600,12 +1600,23 @@ geotab.addin.cameraSafety = function () {
     var opt = $('cs-days').querySelector('option[value="range"]');
     opt.textContent = label; opt.hidden = false;
     $('cs-days').value = 'range';
+    if (h.src === 'safetyChart') {
+      // v0.8.0：Geotab安全機能（safetyChart）から。グループ・運転手・車両と、表示していた項目（安全機能のキー）を受け取る
+      pendingWho = { drv: h.drv || '', dev: h.dev || '' };
+      savedGroup = h.group || '';
+      view.types = (h.types || []).map(function (k) { return SAFETY_CHART_KEYS[k] || k; }).filter(function (k) { return TYPE_BY_KEY[k]; });
+      $('l-points').checked = true; $('l-heat').checked = true;   // 警報の地点とヒートマップを表示
+      handNote = 'Geotab安全機能から：' + (h.name ? h.name + ' の ' : '') + label + 'の' + (view.types.length ? '選んでいた項目' : '警報') + 'を表示しています。';
+      return;
+    }
     pendingWho = { drv: h.unit === 'driver' ? h.id : '', dev: h.unit === 'driver' ? '' : h.id };
     savedGroup = '';   // 渡された車両・ドライバーがグループの条件で消えないよう、グループは「すべて」に
     view.types = [];   // アラートも「すべて」
     $('l-tracks').checked = true; $('l-points').checked = true;   // 軌跡と警報の地点を表示
     handNote = 'ドライバー安全レポートから：' + (h.name || '') + ' の ' + label + ' を表示しています。';
   }
+  // Geotab安全機能の項目のキー → この画面の種類のキー（違うものだけ）
+  var SAFETY_CHART_KEYS = { drink: 'drinking', smoke: 'smoking' };
 
   var bound = false;
   function start(a, isDemo) {
