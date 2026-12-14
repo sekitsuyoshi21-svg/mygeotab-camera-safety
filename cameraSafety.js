@@ -11,7 +11,7 @@ geotab.addin = geotab.addin || {};
 geotab.addin.cameraSafety = function () {
   'use strict';
 
-  var VERSION = '0.8.0';
+  var VERSION = '0.8.1';   // v0.8.1：位置の記録が抜けている区間を、灰色の点線で描く（GAP_M など）
 
   // 警報の種類。ルール名（日本語・英語）から判定する。上から順に判定。
   // sev: crit=重大 / warn=注意 / info=その他、w: 安全スコアの重み（0はスコアに影響しない）
@@ -281,6 +281,9 @@ geotab.addin.cameraSafety = function () {
   // ---------- 走行軌跡（車両ごとに位置記録 LogRecord をまとめて取得） ----------
   // 軌跡は運転記録（Trip）ごとの線に分け、運転手で絞り込めるようにする。約40m以上離れた点だけ残して軽くする。
   var THIN_M = 40;
+  // 位置の記録が抜けている区間の見分け方：前の点から GAP_M 以上離れていて GAP_MS 以上時間が空いている、
+  // または GAP_FAR_M 以上離れている（GOデバイスは曲がる所で細かく記録するので、通常はこんなに離れない）
+  var GAP_M = 3000, GAP_MS = 3 * 60000, GAP_FAR_M = 15000;
   function fetchLogs(devId, from, to, acc) {
     acc = acc || [];
     return call('Get', { typeName: 'LogRecord', search: { deviceSearch: { id: devId }, fromDate: new Date(from).toISOString(), toDate: new Date(to).toISOString() }, resultsLimit: 50000 })
@@ -326,16 +329,19 @@ geotab.addin.cameraSafety = function () {
     var k = 0;
     trips.forEach(function (tr) {
       while (k < pts.length && pts[k].t < tr.start - 60000) k++;
-      var xs = [], ys = [], lastLat = null, lastLon = null;
+      var xs = [], ys = [], gaps = [], lastLat = null, lastLon = null, lastT = 0, hasGap = false;
       for (var j = k; j < pts.length && pts[j].t <= tr.stop + 60000; j++) {
-        var p = pts[j];
+        var p = pts[j], gap = 0;
         if (lastLat != null) {
-          var dy = (p.lat - lastLat) * 111000, dx = (p.lon - lastLon) * 91000;
-          if (dx * dx + dy * dy < THIN_M * THIN_M) continue;
+          var dy = (p.lat - lastLat) * 111000, dx = (p.lon - lastLon) * 91000, dd = dx * dx + dy * dy;
+          if (dd < THIN_M * THIN_M) continue;
+          // 位置の記録が抜けている区間（前の点から遠く離れていて時間も空いている）→ 点線で描く
+          if ((dd >= GAP_M * GAP_M && p.t - lastT >= GAP_MS) || dd >= GAP_FAR_M * GAP_FAR_M) { gap = 1; hasGap = true; }
         }
-        xs.push(mercX(p.lon)); ys.push(mercY(p.lat)); lastLat = p.lat; lastLon = p.lon;
+        xs.push(mercX(p.lon)); ys.push(mercY(p.lat)); gaps.push(gap); lastLat = p.lat; lastLon = p.lon; lastT = p.t;
       }
-      if (xs.length > 1) d.tracks.push({ devId: dv, drvId: tr.drvId, x: new Float64Array(xs), y: new Float64Array(ys), n: 1 });
+      // gap[i] = 1：点 i-1 → 点 i の線は、記録が抜けている区間
+      if (xs.length > 1) d.tracks.push({ devId: dv, drvId: tr.drvId, x: new Float64Array(xs), y: new Float64Array(ys), gap: hasGap ? new Uint8Array(gaps) : null, n: 1 });
     });
   }
   // 位置記録から、その車両の警報が起きた場所・速度を求める（前後2分以内で一番近い記録）
@@ -439,7 +445,13 @@ geotab.addin.cameraSafety = function () {
       myRoutes.forEach(function (rt, k) {
         if (vi + 12 < drvNames.length && k % 2 !== (di < 12 ? 0 : 1)) return;   // 車両を2人で使う場合はルートを分担
         var times = Math.max(1, Math.round(curDays * (0.3 + rnd() * 0.9)));
-        tracks.push({ devId: dev, drvId: 'u' + di, x: new Float64Array(rt.map(function (q) { return mercX(q[1]); })), y: new Float64Array(rt.map(function (q) { return mercY(q[0]); })), n: times });
+        var gap = null;
+        if (di === 0 && k === 0 && rt.length > 20) {   // デモ：1本だけ、途中の位置の記録が抜けている走行（点線で出る）
+          var a = Math.floor(rt.length * 0.3), b = Math.floor(rt.length * 0.6);
+          rt = rt.slice(0, a).concat(rt.slice(b));
+          gap = new Uint8Array(rt.length); gap[a] = 1;
+        }
+        tracks.push({ devId: dev, drvId: 'u' + di, x: new Float64Array(rt.map(function (q) { return mercX(q[1]); })), y: new Float64Array(rt.map(function (q) { return mercY(q[0]); })), gap: gap, n: times });
       });
       var count = Math.round(risk[di] * days * 0.45 * (0.8 + rnd() * 0.4));
       for (var k = 0; k < count; k++) {
@@ -875,6 +887,7 @@ geotab.addin.cameraSafety = function () {
     cv.width = Math.round(v.W * dpr); cv.height = Math.round(v.H * dpr);
     var ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, v.W, v.H);
     // 走行軌跡：濃い青の線を重ねる（よく通る道ほど濃くなる。1回だけ通った道もはっきり見える濃さにする）
+    if (!$('l-tracks').checked && $('hm-gap-legend')) $('hm-gap-legend').hidden = true;
     if ($('l-tracks').checked) {
       var trs = mapTracks(), many = trs.reduce(function (a, t) { return a + t.n; }, 0);
       var a1 = many > 2000 ? 0.08 : many > 500 ? 0.14 : 0.22;
@@ -882,6 +895,7 @@ geotab.addin.cameraSafety = function () {
       ctx.lineWidth = hm.z >= 14 ? 4 : hm.z >= 11 ? 3 : 2.5;
       ctx.strokeStyle = '#1e3a8a';
       var minA = hm.z < 11 ? 0.65 : 0.55;   // 縮小しているときは見えやすいよう濃いめに
+      var gapSegs = [];   // 記録が抜けている区間（あとで点線で描く）
       trs.forEach(function (t) {
         ctx.globalAlpha = Math.min(0.95, Math.max(minA, 1 - Math.pow(1 - a1, t.n)));
         ctx.beginPath();
@@ -889,11 +903,27 @@ geotab.addin.cameraSafety = function () {
         for (var i = 0; i < t.x.length; i++) {
           var x = t.x[i] * v.ws - v.ox, y = t.y[i] * v.ws - v.oy;
           if (!started) { ctx.moveTo(x, y); started = true; lx = x; ly = y; continue; }
-          if (Math.abs(x - lx) + Math.abs(y - ly) < 1.5 && i < t.x.length - 1) continue;   // 画面上で近すぎる点は省略
+          if (t.gap && t.gap[i]) {   // 抜けている区間は実線でつながず、点線用に取っておく
+            gapSegs.push([t.x[i - 1] * v.ws - v.ox, t.y[i - 1] * v.ws - v.oy, x, y]);
+            ctx.moveTo(x, y); lx = x; ly = y; continue;
+          }
+          if (Math.abs(x - lx) + Math.abs(y - ly) < 1.5 && i < t.x.length - 1 && !(t.gap && t.gap[i + 1])) continue;   // 画面上で近すぎる点は省略
           ctx.lineTo(x, y); lx = x; ly = y;
         }
         ctx.stroke();
       });
+      // 記録が抜けている区間：灰色の点線（実際にこの直線を走ったわけではない）。凡例は点線がある時だけ出す
+      var gl = $('hm-gap-legend'); if (gl) gl.hidden = !gapSegs.length;
+      if (gapSegs.length) {
+        ctx.save();
+        ctx.globalAlpha = 0.9; ctx.strokeStyle = '#475569'; ctx.lineCap = 'butt';
+        ctx.lineWidth = Math.max(2, ctx.lineWidth - 0.5);
+        ctx.setLineDash([7, 6]);
+        ctx.beginPath();
+        gapSegs.forEach(function (s) { ctx.moveTo(s[0], s[1]); ctx.lineTo(s[2], s[3]); });
+        ctx.stroke();
+        ctx.restore();
+      }
       ctx.globalAlpha = 1;
     }
     // ヒートマップ：画面を小さなマス目に分けて警報の数（重大ほど重く）を数え、ぼかしてから、
